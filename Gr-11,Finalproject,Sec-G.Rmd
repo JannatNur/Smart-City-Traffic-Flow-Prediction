@@ -1,0 +1,1386 @@
+---
+title: "Smart City Traffic Flow Prediction Dataset"
+author: "Group-11"
+date: "2026-08-26"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: hide
+---
+
+
+```{r setup, include=FALSE}
+set.seed(123)
+
+if (!require("tidyverse")) install.packages("tidyverse")
+if (!require("skimr")) install.packages("skimr")
+if (!require("caret")) install.packages("caret")
+
+library(tidyverse)
+library(skimr)
+library(caret)
+```
+# Section 1 – Problem Framing
+
+## 1.1 Domain Context
+
+Traffic congestion is a major challenge in modern smart cities because it increases travel time, fuel consumption, air pollution, and pressure on urban road networks. Smart city transportation systems use traffic sensors to collect data about road conditions, vehicle movement, traffic volume, and speed. By applying data science techniques to traffic sensor data, it is possible to identify traffic patterns and support better traffic management decisions.
+
+## 1.2 Dataset Background
+
+This project uses the **Smart City Traffic Flow Prediction Dataset**, which is publicly available on Kaggle and was selected for this course project. The dataset contains traffic sensor records with variables such as vehicle count, average speed, occupancy rate, vehicle categories, sensor location, traffic direction, day of the week, holiday status, and hour of observation. The selected target variable for this project is **congestion_level**, which represents the level of traffic congestion.
+
+## 1.3 Research Questions
+
+The project focuses on the following analytical questions:
+
+1. Which traffic-related variables have the strongest relationship with traffic congestion level?
+2. Can traffic congestion level be predicted using traffic sensor measurements?
+3. How do traffic congestion patterns change across different hours of the day and between holidays and non-holidays?
+
+## 1.4 Dataset Justification
+
+This dataset is suitable for the project because it contains a large number of traffic observations and includes both numerical and categorical variables. It has a clear target variable, **congestion_level**, which makes it appropriate for a classification-based data science project. The dataset also supports exploratory data analysis, preprocessing, feature engineering, feature selection, and later predictive modelling.
+
+# Section 2 – Data Acquisition & Initial Inspection
+
+## 2.1 Loading Required Packages
+
+```{r packages}
+if (!require("tidyverse")) install.packages("tidyverse")
+if (!require("skimr")) install.packages("skimr")
+if (!require("readr")) install.packages("readr")
+
+library(tidyverse)
+library(skimr)
+library(readr)
+```
+
+## 2.2 Data Loading
+
+```{r load-data}
+traffic <- readr::read_csv("https://raw.githubusercontent.com/JannatNur/DataScienceMidtermProject/refs/heads/main/traffic_sensor_data.csv")
+```
+
+
+## 2.3 Initial Data Inspection
+```{r initial-inspection}
+head(traffic)
+dim(traffic)
+str(traffic)
+```
+
+## 2.4 Summary Statistics
+
+```{r summary-statistics}
+skim(traffic)
+```
+
+## 2.5 Data Provenance
+
+The dataset used in this project is the **Smart City Traffic Flow Prediction Dataset**, which is publicly available on Kaggle. It contains smart city traffic sensor records related to vehicle movement, traffic volume, speed, occupancy rate, vehicle categories, location, direction, holiday status, and time-based variables. The dataset is used to analyze and predict traffic congestion levels.
+
+## 2.6 Known Limitations
+
+Although the dataset is suitable for traffic congestion analysis, it may have some limitations. The dataset may not represent all real-world traffic situations, road types, or unexpected events. In addition, sensor-based data may contain missing values, outliers, or measurement errors, which need to be checked before analysis.
+
+# Section 3 – Exploratory Data Analysis (EDA)
+
+## 3.1 Univariate Analysis
+```{r}
+glimpse(traffic)
+```
+```{r}
+str(traffic)
+```
+
+## 3.1 Univariate Analysis
+
+```{r vehicle-count-histogram, fig.width=8, fig.height=5}
+ggplot(traffic, aes(x = vehicle_count)) +
+  geom_histogram(bins = 30, fill = "steelblue", color = "black") +
+  labs(title = "Distribution of Vehicle Count",
+       x = "Vehicle Count",
+       y = "Frequency") +
+  theme_minimal()
+```
+
+**Observation:**
+The distribution of vehicle count is positively skewed (right-skewed). Most observations are concentrated between approximately 10 and 60 vehicles, while relatively few observations have very high vehicle counts. The long right tail indicates that heavy traffic volumes occur less frequently than moderate traffic volumes.
+
+```{r average-speed-histogram, fig.width=8, fig.height=5}
+ggplot(traffic, aes(x = average_speed_kmh)) +
+  geom_histogram(bins = 30, fill = "darkgreen", color = "black") +
+  labs(title = "Distribution of Average Speed",
+       x = "Average Speed (km/h)",
+       y = "Frequency") +
+  theme_minimal()
+```
+
+**Observation:**  
+The distribution of average speed is negatively skewed (left-skewed). A very large number of observations are concentrated near 80 km/h, while comparatively fewer observations have lower speeds. This indicates that traffic frequently moves at or near the maximum recorded speed, whereas lower speeds occur less often, likely during periods of heavier traffic.
+
+```{r occupancy-rate-histogram, fig.width=8, fig.height=5}
+ggplot(traffic, aes(x = occupancy_rate)) +
+  geom_histogram(bins = 30, fill = "orange", color = "black") +
+  labs(title = "Distribution of Occupancy Rate",
+       x = "Occupancy Rate",
+       y = "Frequency") +
+  theme_minimal()
+```
+
+**Observation:**  
+The occupancy rate distribution is concentrated mainly between 0.05 and 0.35, with a second smaller concentration around 0.45–0.55. This indicates that the dataset contains both lower-to-moderate and relatively higher occupancy conditions. Overall, lower occupancy rates occur more frequently than higher occupancy rates.
+
+```{r car-count-histogram, fig.width=8, fig.height=5}
+ggplot(traffic, aes(x = car_count)) +
+  geom_histogram(bins = 30, fill = "yellow", color = "black") +
+  labs(title = "Distribution of Car Count",
+       x = "Car Count",
+       y = "Frequency") +
+  theme_minimal()
+```
+
+**Observation:**  
+The car count distribution is positively skewed (right-skewed). Most observations fall between approximately 5 and 25 cars, while higher car counts occur much less frequently. The long right tail indicates that periods with a very high number of cars are relatively rare compared to normal traffic conditions.
+
+```{r motorcycle-count-histogram, fig.width=8, fig.height=5}
+ggplot(traffic, aes(x = motorcycle_count)) +
+  geom_histogram(bins = 30, fill = "pink", color = "black") +
+  labs(title = "Distribution of Motorcycle Count",
+       x = "Motorcycle Count",
+       y = "Frequency") +
+  theme_minimal()
+```
+
+**Observation:**  
+The motorcycle count distribution is positively skewed (right-skewed). Most observations are concentrated between approximately 3 and 20 motorcycles, while higher motorcycle counts occur less frequently. The long right tail indicates that periods with a large number of motorcycles are relatively uncommon compared to normal traffic conditions.
+
+```{r truck-count-histogram, fig.width=8, fig.height=5}
+ggplot(traffic, aes(x = truck_count)) +
+  geom_histogram(bins = 30, fill = "darkblue", color = "black") +
+  labs(title = "Distribution of Truck Count",
+       x = "Truck Count",
+       y = "Frequency") +
+  theme_minimal()
+```
+
+**Observation:**  
+The truck count distribution is strongly positively skewed (right-skewed). Most observations contain 0 to 2 trucks, while higher truck counts occur very rarely. The frequency decreases rapidly as the truck count increases, indicating that heavy vehicle traffic is relatively uncommon in the dataset.
+
+```{r bus-count-histogram, fig.width=8, fig.height=5}
+ggplot(traffic, aes(x = bus_count)) +
+  geom_histogram(bins = 30, fill = "brown", color = "black") +
+  labs(title = "Distribution of Bus Count",
+       x = "Bus Count",
+       y = "Frequency") +
+  theme_minimal()
+```
+
+**Observation:**  
+The bus count distribution is positively skewed (right-skewed). Most observations contain approximately 2 to 10 buses, while higher bus counts occur much less frequently. The long right tail indicates that traffic conditions with a large number of buses are relatively rare compared to normal conditions.
+
+```{r hour-histogram, fig.width=8, fig.height=5}
+ggplot(traffic, aes(x = hour)) +
+  geom_histogram(binwidth = 1, fill = "blue", color = "black") +
+  labs(title = "Distribution of Hour",
+       x = "Hour of Day",
+       y = "Frequency") +
+  theme_minimal()
+```
+
+**Observation:**  
+The hour variable is uniformly distributed across all 24 hours of the day. Each hour has approximately the same number of observations, indicating that the dataset is balanced over time and does not overrepresent any specific hour. This makes the dataset suitable for analyzing hourly traffic patterns without sampling bias.
+
+```{r congestion-level-bar, fig.width=8, fig.height=5}
+ggplot(traffic, aes(x = congestion_level)) +
+  geom_bar(fill = "orange", color = "black") +
+  labs(title = "Distribution of Congestion Level",
+       x = "Congestion Level",
+       y = "Count") +
+  theme_minimal()
+```
+
+**Observation:**  
+The congestion level is not evenly distributed in the dataset. Low congestion occurs much more frequently than Medium congestion, while High congestion is not present in the displayed data. This indicates that the dataset is dominated by low-traffic conditions, with moderate congestion occurring less frequently.
+
+```{r direction-bar, fig.width=8, fig.height=5}
+ggplot(traffic, aes(x = direction)) +
+  geom_bar(fill = "tomato", color = "black") +
+  labs(title = "Distribution of Traffic Direction",
+       x = "Direction",
+       y = "Count") +
+  theme_minimal()
+```
+
+**Observation:**  
+The traffic records are evenly distributed across all six travel directions (East, North, North-East, South, South-West, and West). Each direction has nearly the same number of observations, indicating that no single direction dominates the dataset. This balanced distribution reduces directional sampling bias and supports fair comparison of traffic patterns across different directions.
+
+```{r day-of-week-bar, fig.width=8, fig.height=5}
+ggplot(traffic, aes(x = factor(day_of_week))) +
+  geom_bar(fill = "purple", color = "black") +
+  labs(title = "Distribution of Day of Week",
+       x = "Day of Week",
+       y = "Count") +
+  theme_minimal()
+```
+
+**Observation:**  
+The day of week variable is uniformly distributed across all seven days. Each day contains approximately the same number of observations, indicating that the dataset provides balanced weekly coverage without overrepresenting any particular day. This balanced distribution supports unbiased analysis of traffic patterns across different days of the week.
+
+```{r holiday-status-bar, fig.width=8, fig.height=5}
+ggplot(traffic, aes(x = factor(is_holiday))) +
+  geom_bar(fill = "red", color = "black") +
+  labs(title = "Distribution of Holiday Status",
+       x = "Holiday Status (0 = Non-Holiday, 1 = Holiday)",
+       y = "Count") +
+  theme_minimal()
+```
+
+**Observation:**  
+The holiday status variable is imbalanced, with non-holiday (0) observations occurring much more frequently than holiday (1) observations. This indicates that the dataset mainly represents normal working days, while holiday traffic records constitute a smaller proportion of the data.
+
+```{r location-bar, fig.width=10, fig.height=6}
+traffic %>%
+  count(location) %>%
+  ggplot(aes(x = reorder(location, n), y = n)) +
+  geom_col(fill = "green", color = "black") +
+  coord_flip() +
+  labs(title = "Distribution of Traffic Records by Location",
+       x = "Location",
+       y = "Count") +
+  theme_minimal()
+```
+
+**Observation:**  
+The traffic records are evenly distributed across all monitored locations, with each location containing approximately the same number of observations. No single location dominates the dataset, indicating that the data collection process is balanced across different road segments. This balanced distribution supports fair comparison of traffic patterns among all locations.
+
+
+```{r}
+if (!require("e1071")) install.packages("e1071")
+library(e1071)
+```
+
+## 3.2 Skewness Analysis
+
+```{r skewness-analysis}
+
+numeric_data <- traffic %>%
+  select(
+    vehicle_count,
+    average_speed_kmh,
+    occupancy_rate,
+    car_count,
+    motorcycle_count,
+    truck_count,
+    bus_count,
+    hour
+  )
+
+skewness_table <- data.frame(
+  Variable = names(numeric_data),
+  Skewness = sapply(
+    numeric_data,
+    function(x) e1071::skewness(x, na.rm = TRUE, type = 2)
+  )
+)
+
+knitr::kable(
+  skewness_table,
+  digits = 3,
+  caption = "Skewness of Numeric Variables"
+)
+
+```
+**Observation:**
+The skewness analysis shows that most numeric variables are positively skewed, indicating that higher values occur less frequently than lower values. Bus count (1.668) and truck count (1.477) exhibit the highest positive skewness, followed by motorcycle count (1.142) and car count (1.132). Vehicle count (1.058) is also positively skewed, while average speed (-0.442) is slightly negatively skewed. The hour (0.000) variable has almost zero skewness, indicating a nearly symmetric (uniform) distribution.
+
+
+## 3.3 Bivariate Analysis
+
+```{r scatter-plot, fig.width=8, fig.height=5}
+
+ggplot(traffic,
+       aes(x = vehicle_count,
+           y = average_speed_kmh,
+           color = congestion_level)) +
+  geom_point(alpha = 0.5) +
+  labs(
+    title = "Vehicle Count vs Average Speed",
+    x = "Vehicle Count",
+    y = "Average Speed (km/h)",
+    color = "Congestion Level"
+  ) +
+  theme_minimal()
+```
+**Observation:**
+The scatter plot indicates an inverse relationship between vehicle count and average speed. As the number of vehicles increases, the average speed generally decreases. In addition, Medium congestion observations are concentrated in the region of higher vehicle counts and lower speeds, whereas Low congestion observations are mostly associated with lower vehicle counts and higher speeds. This suggests that traffic congestion increases as traffic volume rises and vehicle speed decreases.
+
+
+
+```{r boxplot-congestion, fig.width=8, fig.height=5}
+
+ggplot(traffic,
+       aes(x = congestion_level,
+           y = vehicle_count,
+           fill = congestion_level)) +
+  geom_boxplot() +
+  labs(
+    title = "Vehicle Count by Congestion Level",
+    x = "Congestion Level",
+    y = "Vehicle Count"
+  ) +
+  theme_minimal()
+
+```
+**Observation:**
+The box plot shows a clear difference in vehicle count between the two congestion levels. Medium congestion has a substantially higher median vehicle count and a wider spread (larger interquartile range) than Low congestion. The Low congestion group contains several high-value outliers, while the Medium congestion group exhibits greater overall variability. This indicates that higher vehicle counts are strongly associated with medium traffic congestion.
+
+
+```{r grouped-summary}
+
+group_summary <- traffic %>%
+  group_by(congestion_level) %>%
+  summarise(
+    Mean_Vehicle_Count = mean(vehicle_count, na.rm = TRUE),
+    Mean_Average_Speed = mean(average_speed_kmh, na.rm = TRUE),
+    Mean_Occupancy = mean(occupancy_rate, na.rm = TRUE)
+  )
+
+knitr::kable(
+  group_summary,
+  digits = 2,
+  caption = "Grouped Summary by Congestion Level"
+)
+
+```
+**Observation:**
+The grouped summary shows clear differences between the two congestion levels. Under Medium congestion, the mean vehicle count (69.83) and mean occupancy rate (0.43) are considerably higher than under Low congestion (26.84 vehicles and 0.17 occupancy rate). In contrast, the mean average speed is much lower during Medium congestion (34.28 km/h) compared to Low congestion (67.58 km/h). This indicates that as traffic congestion increases, vehicle count and occupancy rate increase while average vehicle speed decreases.
+
+```{r}
+if (!require("corrplot")) install.packages("corrplot")
+library(corrplot)
+```
+## 3.4 Correlation Analysis
+
+```{r correlation-analysis, fig.width=8, fig.height=6}
+
+numeric_data <- traffic %>%
+  select(
+    vehicle_count,
+    average_speed_kmh,
+    occupancy_rate,
+    car_count,
+    motorcycle_count,
+    truck_count,
+    bus_count,
+    hour
+  )
+
+cor_matrix <- cor(
+  numeric_data,
+  use = "complete.obs",
+  method = "pearson"
+)
+
+corrplot(
+  cor_matrix,
+  method = "color",
+  type = "upper",
+  addCoef.col = "black",
+  tl.col = "black",
+  tl.srt = 45,
+  number.cex = 0.7
+)
+
+```
+**Observation:**
+The correlation heatmap shows a strong positive relationship between vehicle_count and the individual vehicle categories, especially car_count (0.99) and motorcycle_count (0.98). Occupancy_rate is also positively correlated with vehicle_count (0.83), indicating that higher traffic volume is associated with greater road occupancy. In contrast, average_speed_kmh has a strong negative correlation with vehicle_count (-0.76) and occupancy_rate (-0.84), suggesting that vehicle speed decreases as traffic volume and road occupancy increase. The hour variable has relatively weak correlations with the other variables, indicating a limited linear relationship.
+
+## 3.5 Interesting Finding
+
+### Vehicle Count vs Average Speed by Congestion Level
+
+```{r}
+ggplot(
+  traffic %>% sample_n(10000),
+  aes(
+    x = vehicle_count,
+    y = average_speed_kmh,
+    color = congestion_level
+  )
+) +
+  geom_point(alpha = 0.5) +
+  labs(
+    title = "Vehicle Count vs Average Speed by Congestion Level",
+    x = "Vehicle Count",
+    y = "Average Speed (km/h)",
+    color = "Congestion Level"
+  ) +
+  theme_minimal()
+```
+
+
+**Observation:**
+
+The scatter plot shows a clear inverse relationship between vehicle count and average speed. As the number of vehicles increases, the average speed generally decreases. Medium congestion is mainly associated with higher vehicle counts and lower average speeds, while Low congestion is associated with lower vehicle counts and higher average speeds. This indicates that increased traffic volume contributes to slower traffic movement and higher congestion levels.
+
+# Section 4 - Preprocessing & Feature Engineering
+
+## 4.1 Missing Value Treatment
+
+```{r missing-value-treatment}
+
+# Check missing values
+missing_summary <- data.frame(
+  Variable = names(traffic),
+  Missing_Values = colSums(is.na(traffic)),
+  Missing_Percentage = round(
+    colSums(is.na(traffic)) / nrow(traffic) * 100,
+    2
+  )
+)
+
+knitr::kable(
+  missing_summary,
+  caption = "Missing Value Summary"
+)
+
+# Remove missing values (if any)
+traffic_clean <- na.omit(traffic)
+
+# Verify
+colSums(is.na(traffic_clean))
+
+```
+**Observation:**
+Missing values were examined for all variables. Rows containing missing values were removed using na.omit(). This approach was selected because it preserves data consistency and simplifies subsequent preprocessing. After treatment, the cleaned dataset contains no missing values.
+
+## 4.2 Outlier Detection & Treatment
+
+```{r}
+library(dplyr)
+library(ggplot2)
+```
+
+
+# Numeric variables
+```{r}
+numeric_cols <- c(
+  "vehicle_count",
+  "average_speed_kmh",
+  "occupancy_rate",
+  "car_count",
+  "motorcycle_count",
+  "truck_count",
+  "bus_count"
+)
+```
+
+
+# Boxplots for outlier detection
+```{r}
+traffic_clean %>%
+  select(all_of(numeric_cols)) %>%
+  tidyr::pivot_longer(
+    cols = everything(),
+    names_to = "Variable",
+    values_to = "Value"
+  ) %>%
+  ggplot(aes(x = Variable, y = Value)) +
+  geom_boxplot(fill = "blue") +
+  theme_minimal() +
+  labs(
+    title = "Boxplots of Numeric Variables",
+    x = "Variables",
+    y = "Values"
+  ) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+# IQR-based outlier treatment (Winsorization)
+traffic_processed <- traffic_clean
+
+for (col in numeric_cols) {
+
+  Q1 <- quantile(traffic_processed[[col]], 0.25)
+  Q3 <- quantile(traffic_processed[[col]], 0.75)
+  IQR_value <- IQR(traffic_processed[[col]])
+
+  lower <- Q1 - 1.5 * IQR_value
+  upper <- Q3 + 1.5 * IQR_value
+
+  traffic_processed[[col]] <-
+    pmin(pmax(traffic_processed[[col]], lower), upper)
+}
+```
+
+
+# Verify treated data
+
+```{r}
+summary(traffic_processed[numeric_cols])
+```
+**Observation:**
+
+Outliers were identified using the Interquartile Range (IQR) method. Instead of removing observations, extreme values were capped at the lower and upper IQR limits (Winsorization). This approach reduces the influence of extreme values while preserving all observations for further analysis and modelling.
+
+## 4.3 Categorical Encoding
+
+```{r}
+library(dplyr)
+```
+
+
+# One-Hot Encoding for nominal variables
+```{r}
+traffic_processed <- traffic_processed %>%
+  mutate(
+    direction = as.factor(direction),
+    location = as.factor(location)
+  )
+
+direction_dummy <- model.matrix(~ direction - 1, data = traffic_processed)
+location_dummy  <- model.matrix(~ location - 1, data = traffic_processed)
+```
+
+
+
+
+# Label Encoding for target variable
+```{r}
+traffic_processed$congestion_level <-
+  ifelse(traffic_processed$congestion_level == "Low", 0, 1)
+
+```
+
+# Combine encoded features
+```{r}
+traffic_processed <- cbind(
+  traffic_processed %>%
+    select(-direction, -location),
+  direction_dummy,
+  location_dummy
+)
+
+```
+
+# Check encoded dataset
+```{r}
+str(traffic_processed)
+
+```
+**Observation:**
+Nominal variables (direction and location) were transformed using One-Hot Encoding to create binary indicator variables without introducing ordinal relationships. The target variable (congestion_level) was encoded into numeric labels (Low = 0, Medium = 1) to make it suitable for machine learning algorithms.
+
+## 4.4 Numeric Scaling / Standardization
+
+```{r}
+# Numeric variables to scale
+numeric_features <- c(
+  "vehicle_count",
+  "average_speed_kmh",
+  "occupancy_rate",
+  "car_count",
+  "motorcycle_count",
+  "truck_count",
+  "bus_count",
+  "hour"
+)
+```
+# Create scaled dataset
+```{r}
+traffic_scaled <- traffic_processed
+
+traffic_scaled[numeric_features] <-
+  scale(traffic_processed[numeric_features])
+
+```
+
+# Summary after scaling
+```{r}
+summary(traffic_scaled[numeric_features])
+
+```
+**Observation:**
+The numeric variables were standardised using Z-score scaling. Standardisation transforms each variable to have a mean close to 0 and a standard deviation close to  This ensures that variables measured on different scales contribute equally during model training and improves the performance of regression-based machine learning algorithms.
+
+## 4.5 Feature Engineering
+
+```{r feature-engineering}
+
+traffic_engineered <- traffic_scaled
+
+# Feature 1: Total Heavy Vehicles
+traffic_engineered$total_heavy_vehicles <-
+  traffic_engineered$truck_count +
+  traffic_engineered$bus_count
+
+# Feature 2: Peak Hour Indicator
+traffic_engineered$peak_hour <-
+  ifelse(
+    traffic_engineered$hour %in% c(7,8,9,16,17,18),
+    1,
+    0
+  )
+
+# Verify newly created features
+head(
+  traffic_engineered %>%
+    select(total_heavy_vehicles, peak_hour)
+)
+
+```
+
+**Observation:**
+Two new features were created to improve the predictive capability of the dataset. total_heavy_vehicles combines truck and bus counts to represent the overall presence of heavy vehicles on the road. peak_hour identifies typical rush-hour periods (7–9 AM and 4–6 PM), which are expected to have different traffic characteristics compared to non-peak hours.
+
+## 4.6 Feature Selection
+
+```{r feature-selection}
+
+# Select only numeric variables
+numeric_data <- traffic_engineered %>%
+  select(where(is.numeric))
+
+# Compute correlation matrix
+cor_matrix <- cor(
+  numeric_data,
+  use = "complete.obs"
+)
+
+# Remove highly correlated features
+high_correlation <- caret::findCorrelation(
+  cor_matrix,
+  cutoff = 0.90
+)
+
+selected_features <- numeric_data[, -high_correlation]
+
+# Display retained features
+names(selected_features)
+
+```
+**Observation:**
+A correlation filter with a cutoff value of 0.90 was applied to identify highly correlated features. Variables showing excessive correlation were removed to reduce multicollinearity and redundancy. The remaining features were retained because they provide useful information while minimizing duplication among predictors.
+
+## 4.7 Save Final Dataset
+
+```{r save-final-dataset}
+
+final_dataset <- selected_features
+
+str(final_dataset)
+
+```
+***Observation:**
+The final dataset contains the cleaned, encoded, scaled, engineered, and selected features. This dataset is now ready for Phase 2 tasks, including PCA, model training, and evaluation.
+
+# Section 5 — Dimensionality Reduction with PCA
+## 5.1 PCA Preparation
+
+```{r PCA-packages}
+
+if (!require("factoextra")) install.packages("factoextra")
+
+library(factoextra)
+
+```
+
+```{r PCA-data-preparation}
+
+# Use final selected features from Phase 1
+
+pca_data <- final_dataset
+
+
+# Check dataset structure
+
+str(pca_data)
+
+
+# Display first few observations
+
+head(pca_data)
+
+```
+
+**Observation:**
+
+The final selected feature dataset from Phase 1 was used for Principal Component Analysis. PCA was applied only on predictor variables because PCA is an unsupervised dimensionality reduction technique. The dataset contains the cleaned, transformed, engineered, and selected features prepared during preprocessing.
+## 5.2 Applying Principal Component Analysis
+```{r}
+# Select only numeric features for PCA
+
+pca_data <- final_dataset[, 
+                          sapply(final_dataset, is.numeric)
+                         ]
+
+
+# Remove zero variance columns
+
+pca_data <- pca_data[
+  ,
+  sapply(
+    pca_data,
+    function(x) sd(x, na.rm = TRUE) != 0
+  )
+]
+
+
+# Apply PCA
+
+pca_result <- prcomp(
+  pca_data,
+  center = TRUE,
+  scale. = TRUE
+)
+
+
+# Show PCA result
+
+summary(pca_result)
+```
+##Observation
+
+Principal Component Analysis was applied to the selected numerical features. The variables were standardized before PCA because they were measured on different scales. PCA converts correlated variables into new independent components while preserving maximum variance from the dataset.
+##5.3 Scree Plot
+```{r}
+
+if (!require("factoextra")) install.packages("factoextra")
+
+library(factoextra)
+
+
+fviz_eig(
+  pca_result,
+  addlabels = TRUE,
+  ylim = c(0,60)
+)
+
+```
+##Observation
+
+The scree plot shows the percentage of variance explained by each principal component. The first few principal components usually capture the majority of information, while later components contribute relatively less additional variance. This helps determine the appropriate number of components for dimensionality reduction.
+##5.4 Explained Variance
+
+```{r}
+# Calculate explained variance of each principal component
+
+explained_variance <- 
+(pca_result$sdev^2) / 
+sum(pca_result$sdev^2)
+
+
+# Create explained variance table
+
+pca_variance <- data.frame(
+
+  Component = paste0(
+    "PC",
+    1:length(explained_variance)
+  ),
+
+  Explained_Variance = explained_variance,
+
+  Cumulative_Variance = cumsum(explained_variance)
+
+)
+
+
+# Display table
+
+knitr::kable(
+  pca_variance,
+  digits = 3,
+  caption = "Explained Variance of Principal Components"
+)
+
+```
+
+##Observation:
+
+The explained variance table shows the contribution of each principal component to the total variance of the dataset. The cumulative variance indicates how much information is retained when multiple components are combined. This helps in selecting an appropriate number of principal components while reducing dimensionality.
+
+##5.5 PCA Loading Plot
+```{r}
+# PCA variable contribution
+
+pca_variables <- get_pca_var(pca_result)
+
+
+# Top 10 contributing variables
+
+top_contribution <- data.frame(
+  Variable = rownames(pca_variables$contrib),
+  Contribution = rowSums(pca_variables$contrib[,1:2])
+)
+
+
+top_contribution <- top_contribution[
+  order(
+    top_contribution$Contribution,
+    decreasing = TRUE
+  ),
+][1:10,]
+
+
+# Plot contribution
+
+ggplot(
+  top_contribution,
+  aes(
+    x = reorder(
+      Variable,
+      Contribution
+    ),
+    y = Contribution
+  )
+)+
+
+geom_col()+
+
+coord_flip()+
+
+labs(
+  title = "Top Contributing Variables in PCA",
+  x = "Variables",
+  y = "Contribution (%)"
+)+
+
+theme_minimal()
+```
+## 5.6 PCA Interpretation
+
+Principal Component Analysis (PCA) was applied to reduce the dimensionality of the Smart City Traffic Flow dataset while preserving important information from the original features.
+
+The PCA transformation converted correlated traffic-related variables into a smaller number of independent principal components. This helps reduce redundancy among features and improves the efficiency of further modelling.
+
+The contribution analysis shows that variables such as day of week, holiday status, total heavy vehicles, motorcycle count, occupancy rate, and other traffic-related measurements have strong influence on the principal components. These variables represent important patterns in traffic behaviour.
+
+Although PCA improves dimensionality reduction, it reduces direct interpretability because each principal component is a combination of multiple original variables rather than a single meaningful feature. Therefore, PCA is useful for identifying hidden patterns and reducing complexity, but the transformed components should be interpreted carefully during the modelling stage.
+
+# Section 06 - Modelling
+
+## 6.1 Modelling Dataset Preparation
+```{r}
+## Create modelling dataset
+
+model_data <- final_dataset
+
+
+# Add target variable
+
+model_data$congestion_level <- traffic_processed$congestion_level
+
+
+# Convert target into factor for classification
+
+model_data$congestion_level <- factor(
+  model_data$congestion_level,
+  levels = c(0,1),
+  labels = c("Low","Medium")
+)
+
+
+# Check final modelling dataset
+
+str(model_data)
+
+
+# Check class distribution
+
+table(model_data$congestion_level)
+
+```
+##Observation
+
+The final modelling dataset was successfully prepared by combining the selected predictor variables with the target variable, congestion level. The target variable was transformed into a categorical format with two classes (Low and Medium) to make it suitable for binary classification models. The prepared dataset contains the required input features and response variable, making it ready for the next modelling steps, including train-test splitting and machine learning model development.
+
+## 6.2 Train-Test Split
+```{r}
+# Load required library
+
+library(caret)
+
+
+# Set seed for reproducibility
+
+set.seed(123)
+
+
+# Split dataset into training and testing sets (80/20)
+
+train_index <- createDataPartition(
+  model_data$congestion_level,
+  p = 0.80,
+  list = FALSE
+)
+
+
+# Create training dataset
+
+train_data <- model_data[train_index, ]
+
+
+# Create testing dataset
+
+test_data <- model_data[-train_index, ]
+
+
+# Check dimensions
+
+dim(train_data)
+
+dim(test_data)
+
+
+# Check target distribution
+
+table(train_data$congestion_level)
+
+table(test_data$congestion_level)
+
+```
+##Observation
+
+The prepared modelling dataset was divided into training and testing subsets using an 80:20 split ratio. The training dataset was used for developing machine learning models, while the testing dataset was kept separate for evaluating model performance on unseen data. A fixed random seed was applied to ensure that the data partitioning process remains reproducible. The class distribution was also checked to confirm that both training and testing datasets contain samples from each congestion category.
+
+## 6.3 Baseline Model — Logistic Regression
+```{r}
+# Train Logistic Regression model
+
+logistic_model <- glm(
+  congestion_level ~ .,
+  data = train_data,
+  family = binomial
+)
+
+
+# Display model summary
+
+summary(logistic_model)
+
+```
+##Observation
+
+Logistic Regression was selected as the baseline classification model because it provides a simple and interpretable approach for predicting traffic congestion levels. The model estimates the relationship between the selected traffic-related predictor variables and the probability of belonging to a congestion category. This baseline model provides a reference performance level that can be compared with more advanced machine learning algorithms such as Random Forest.
+
+## 6.4 Improved Model — Random Forest
+```{r}
+# Install package if required
+
+if (!require(randomForest)) {
+  install.packages("randomForest")
+}
+
+library(randomForest)
+
+
+# Make sure target is factor
+
+train_data$congestion_level <- as.factor(
+  train_data$congestion_level
+)
+
+
+# Train Random Forest model
+
+set.seed(123)
+
+rf_model <- randomForest(
+  x = train_data %>% select(-congestion_level),
+  y = train_data$congestion_level,
+  ntree = 100,
+  importance = TRUE
+)
+
+
+# Display model result
+
+rf_model
+
+```
+##Observation
+
+Random Forest was implemented as an improved classification model because traffic congestion prediction involves complex relationships among multiple traffic variables. The model uses multiple decision trees to capture non-linear patterns and reduce overfitting compared with a single decision tree. A total of 100 trees were used, and feature importance analysis can later identify the most influential variables for congestion prediction.
+
+##6.5 K-Fold Cross Validation
+```{r}
+# Load caret package
+
+library(caret)
+
+
+# Define training control for 5-fold cross validation
+
+train_control <- trainControl(
+  method = "cv",
+  number = 5,
+  classProbs = TRUE
+)
+
+
+# Train Logistic Regression with cross validation
+
+set.seed(123)
+
+cv_logistic <- train(
+  congestion_level ~ .,
+  data = train_data,
+  method = "glm",
+  family = "binomial",
+  trControl = train_control
+)
+
+
+# Display cross validation result
+
+cv_logistic
+
+```
+##Observation
+
+Five-fold cross-validation was applied to evaluate the stability of the Logistic Regression baseline model. The dataset was divided into five folds, where the model was repeatedly trained and validated on different subsets. The cross-validation result achieved a very high accuracy of approximately 99.9%, indicating that the selected traffic features provide strong predictive information for distinguishing between Low and Medium congestion levels.
+
+##6.6 Hyperparameter Tuning — Random Forest
+
+```{r}
+# Faster Random Forest Hyperparameter Tuning
+
+library(caret)
+library(randomForest)
+
+set.seed(123)
+
+
+# Use smaller tuning grid
+
+rf_grid <- expand.grid(
+  mtry = c(4,6)
+)
+
+
+# 3-fold cross validation
+
+rf_control <- trainControl(
+  method = "cv",
+  number = 3
+)
+
+
+# Tuned Random Forest
+
+rf_tuned <- train(
+  congestion_level ~ .,
+  data = train_data,
+  method = "rf",
+  metric = "Accuracy",
+  tuneGrid = rf_grid,
+  trControl = rf_control,
+  ntree = 50
+)
+
+
+# Best parameter
+
+rf_tuned$bestTune
+
+
+# Result
+
+rf_tuned
+```
+##Observation
+
+Hyperparameter tuning was applied to optimize the Random Forest model performance by testing different values of the mtry parameter using cross-validation. The tuning process helps identify the most suitable model configuration by comparing performance across different parameter settings. The optimized Random Forest model provides a more reliable prediction approach by improving model generalization and reducing the risk of selecting an unsuitable parameter combination. The tuned model was selected for final evaluation based on cross-validation performance.
+
+# Section 07 — Evaluation
+##7.1 Model Prediction on Test Data
+```{r}
+# Generate predictions from Logistic Regression
+
+logistic_prediction <- predict(
+  logistic_model,
+  newdata = test_data,
+  type = "response"
+)
+
+
+# Convert probabilities into classes
+
+logistic_class <- ifelse(
+  logistic_prediction > 0.5,
+  "Medium",
+  "Low"
+)
+
+
+# Convert to factor
+
+logistic_class <- factor(
+  logistic_class,
+  levels = c("Low","Medium")
+)
+
+
+# Random Forest prediction
+
+rf_prediction <- predict(
+  rf_tuned,
+  newdata = test_data
+)
+
+
+# Check predictions
+
+head(logistic_class)
+
+head(rf_prediction)
+
+```
+##Observation
+
+Predictions were generated for the unseen testing dataset using both Logistic Regression and the tuned Random Forest model. Logistic Regression produced probability-based predictions that were converted into congestion classes using a 0.5 decision threshold, while Random Forest directly predicted the congestion categories. These predictions will be used in the next stage to calculate evaluation metrics and compare model performance.
+
+##7.2 Model Performance Evaluation
+```{r}
+# Load evaluation packages
+
+library(caret)
+
+
+# Confusion Matrix - Logistic Regression
+
+logistic_cm <- confusionMatrix(
+  logistic_class,
+  test_data$congestion_level
+)
+
+
+logistic_cm
+
+
+# Confusion Matrix - Random Forest
+
+rf_cm <- confusionMatrix(
+  rf_prediction,
+  test_data$congestion_level
+)
+
+
+rf_cm
+
+```
+
+##Observation
+The performance of both Logistic Regression and the tuned Random Forest models was evaluated using confusion matrices. The confusion matrix provides detailed information about correctly and incorrectly classified congestion levels. Accuracy, sensitivity, specificity, and other classification metrics were calculated to compare the predictive capability of both models on unseen testing data. These evaluation results help identify which model provides better performance for traffic congestion prediction.
+
+##7.3 Model Comparison Table
+```{r}
+# Extract performance metrics
+
+model_comparison <- data.frame(
+  
+  Model = c(
+    "Logistic Regression",
+    "Random Forest"
+  ),
+  
+  Accuracy = c(
+    logistic_cm$overall["Accuracy"],
+    rf_cm$overall["Accuracy"]
+  ),
+  
+  Kappa = c(
+    logistic_cm$overall["Kappa"],
+    rf_cm$overall["Kappa"]
+  )
+)
+
+
+# Display comparison table
+
+model_comparison
+
+```
+##Observation
+
+A comparison table was created to summarize the performance of the Logistic Regression and tuned Random Forest models. Accuracy and Kappa values were used as evaluation metrics to compare the predictive performance of both models. The model with higher evaluation scores can be considered the better-performing approach for predicting traffic congestion levels. Random Forest is expected to provide improved performance because it can capture complex and nonlinear relationships among traffic-related variables.
+
+##7.4 Confusion Matrix Visualization — Best Model
+```{r}
+# Visualize Random Forest confusion matrix
+
+library(ggplot2)
+
+
+# Create confusion matrix table
+
+cm_table <- as.data.frame(rf_cm$table)
+
+
+# Plot confusion matrix
+
+ggplot(
+  cm_table,
+  aes(
+    x = Prediction,
+    y = Reference,
+    fill = Freq
+  )
+) +
+  geom_tile() +
+  geom_text(
+    aes(label = Freq),
+    size = 5
+  ) +
+  labs(
+    title = "Confusion Matrix - Random Forest Model",
+    x = "Predicted Class",
+    y = "Actual Class"
+  ) +
+  theme_minimal()
+
+```
+
+##Observation
+
+The confusion matrix visualization provides a clear comparison between the actual and predicted congestion categories produced by the Random Forest model. The diagonal cells represent correctly classified observations, while the off-diagonal cells represent prediction errors. A higher number of correct predictions along the diagonal indicates that the model can effectively distinguish between Low and Medium traffic congestion levels.
+
+The visualization helps interpret model performance beyond numerical metrics by showing where classification mistakes occur. This provides useful insight into the reliability of the selected model for traffic congestion prediction.
+
+##7.5 Domain Interpretation of Results
+```{r}
+# Display final model comparison
+
+model_comparison
+
+```
+##Observation
+
+The evaluation results show how effectively the machine learning models can predict traffic congestion levels using traffic sensor features. The selected variables, such as vehicle count, average speed, occupancy rate, and vehicle composition, provide important information for identifying congestion patterns.
+
+In practical traffic management scenarios, an accurate congestion prediction model can support smart city systems by helping authorities monitor traffic conditions, identify high-congestion periods, and improve traffic control strategies. The better-performing model can be considered more suitable for real-time congestion prediction because it captures complex relationships among different traffic factors.
+
+# Section 08 — Communication
+##8.1 Executive Summary
+
+Executive Summary
+
+Traffic congestion is a major challenge in smart city transportation systems because it increases travel time, fuel consumption, and environmental impacts. This project applies data science techniques to analyze and predict traffic congestion levels using the Smart City Traffic Flow Prediction Dataset. The dataset contains traffic sensor information including vehicle count, average speed, occupancy rate, vehicle categories, location, direction, and time-related variables.
+
+During the analysis, exploratory data analysis was performed to understand traffic patterns and relationships between variables. The results showed that vehicle volume and occupancy rate have a strong positive relationship with congestion, while average speed decreases as congestion increases. Data preprocessing steps including missing value treatment, outlier handling, categorical encoding, scaling, feature engineering, and feature selection were applied to prepare the dataset for modelling.
+
+Two classification models were developed: Logistic Regression as a baseline model and Random Forest as an improved model. The models were trained using an 80/20 train-test split and evaluated using cross-validation and classification metrics. Logistic Regression provided an interpretable baseline, while Random Forest was selected as an advanced model because it can capture complex non-linear relationships among traffic variables.
+
+The final model evaluation helps identify the most effective approach for predicting congestion levels. Such predictive systems can support smart city traffic management by enabling early identification of congestion patterns, improving traffic control decisions, and supporting more efficient transportation planning.
+
+##Observation
+
+The executive summary communicates the overall project objective, analytical approach, modelling techniques, and practical importance of the results. It presents the data science workflow in a non-technical manner so that stakeholders can understand how traffic prediction models can support smart city decision-making.
+##8.2 Publication-Quality Visualization
+## 8.2 Publication-Quality Visualization
+
+```{r}
+library(ggplot2)
+
+ggplot(
+  traffic_processed,
+  aes(
+    x = vehicle_count,
+    y = average_speed_kmh,
+    color = congestion_level
+  )
+) +
+  geom_point(alpha = 0.5) +
+  labs(
+    title = "Vehicle Count vs Average Speed by Congestion Level",
+    x = "Vehicle Count",
+    y = "Average Speed (km/h)",
+    color = "Congestion Level"
+  ) +
+  theme_minimal()
+```
+##Observation
+
+The visualization presents the relationship between vehicle count and average speed across different congestion levels. The plot demonstrates that traffic density and vehicle movement speed are important factors associated with congestion conditions. Higher vehicle volumes generally correspond to reduced average speeds, indicating increased congestion intensity. This figure provides an intuitive understanding of traffic behaviour and supports the interpretation of the machine learning results.
+
+## 8.3 Interpretation of Analytical Outputs
+
+The analytical workflow was designed to transform raw traffic data into meaningful insights through preprocessing, exploratory analysis, dimensionality reduction, and machine learning modelling. Data preprocessing steps improved data quality by handling missing values, removing inconsistencies, encoding categorical variables, and preparing features for modelling.
+
+The PCA analysis reduced the complexity of the dataset while identifying the contribution of important traffic-related variables. The modelling stage compared a simple baseline approach (Logistic Regression) with an improved machine learning approach (Random Forest). Cross-validation and hyperparameter tuning were applied to improve model reliability and select the best-performing configuration.
+
+The final evaluation results demonstrate how machine learning techniques can be applied to predict traffic congestion levels. The findings provide evidence that traffic volume, vehicle composition, and speed-related variables play important roles in determining congestion patterns.
+##Observation
+
+The results from each analytical stage were interpreted rather than presenting isolated code outputs. This provides a clear connection between data processing, modelling decisions, and practical traffic management applications. The workflow demonstrates how data-driven approaches can support intelligent transportation systems by identifying congestion patterns and improving prediction capability.
+
+# Section 09 — Reflection
+##9.1 Limitations of the Analysis
+Although the developed machine learning workflow achieved strong predictive performance, several limitations should be considered.
+
+##1. **Dataset Limitation**
+
+The analysis was performed using a specific traffic flow dataset. The patterns identified by the models may not fully represent traffic behaviour in other cities, road networks, or environmental conditions. Additional datasets from different locations and time periods would improve model generalizability.
+
+##2. **Model Assumption and Complexity**
+
+The selected models mainly focused on predicting congestion levels from available traffic-related variables. External factors such as weather conditions, road accidents, public events, and driver behaviour were not included, although they may significantly influence congestion.
+
+##3. **Prediction Bias and Class Distribution**
+
+Machine learning models may perform differently across congestion categories depending on the distribution of training samples. An imbalance between classes could affect prediction reliability for less frequent congestion conditions.
+
+##4. **Real-Time Deployment Consideration**
+
+The developed models were evaluated using historical data. Real-world implementation would require continuous data collection, model updating, and integration with real-time traffic monitoring systems.
+##Observation
+
+This reflection highlights the important limitations related to data availability, model assumptions, prediction reliability, and practical deployment challenges. Understanding these limitations helps identify areas where future improvements can make the traffic congestion prediction system more accurate and applicable in real-world scenarios.
+##9.2 Ethical Considerations
+The development of machine learning models for traffic congestion prediction requires consideration of several ethical aspects.
+
+##1. **Data Privacy**
+
+Traffic datasets may contain information collected from sensors and monitoring systems. Although this project uses aggregated traffic information, real-world deployment should ensure that any personally identifiable information is protected.
+
+##2. **Fairness of Predictions**
+
+Machine learning models should provide reliable predictions across different traffic conditions and locations. Biased training data may lead to inaccurate predictions for certain road conditions or areas.
+
+##3. **Transparency and Explainability**
+
+The decision-making process of predictive models should be understandable, especially when used for traffic management decisions. Feature importance analysis and model interpretation techniques can help stakeholders understand which variables influence congestion predictions.
+
+##4. **Responsible Use of Predictions**
+
+Predictions generated by the model should support human decision-making rather than completely replace expert judgement. Traffic authorities should consider additional contextual information before making operational decisions based on model outputs.
+
+##Observation
+Ethical considerations are important when applying machine learning models in real-world transportation systems. Issues related to privacy, fairness, transparency, and responsible deployment should be addressed to ensure that predictive systems are trustworthy and beneficial for society.
+## 9.3 Future Work Directions
+
+Based on the limitations identified in this project, several improvements can be considered for future development.
+
+##1. **Integration of Real-Time and External Data Sources**
+
+Future work can include additional real-time data sources such as weather information, road incidents, public events, and live traffic updates. Combining these external factors with traffic sensor data could improve congestion prediction accuracy and make the system more suitable for real-world smart city applications.
+
+##2. **Development of Advanced Machine Learning Models**
+
+Future studies can explore more advanced models such as Gradient Boosting, XGBoost, deep learning approaches, and time-series models. These methods may capture more complex temporal and non-linear traffic patterns and potentially improve prediction performance.
+
+##3. **Real-Time Traffic Prediction System**
+
+The developed model can be extended into a real-time prediction platform integrated with traffic monitoring systems. Such a system could provide continuous congestion alerts and support intelligent traffic management decisions.
+
+##4. **Model Explainability Enhancement**
+
+Future work can incorporate explainable AI techniques such as SHAP (SHapley Additive exPlanations) to better understand how individual features influence congestion predictions and improve trust among decision-makers.
+Observation
+
+The proposed future directions focus on improving data availability, model capability, real-world deployment, and model transparency. These improvements can enhance the reliability and practical usefulness of machine learning-based traffic congestion prediction systems in smart city environments.
+
+
